@@ -1,5 +1,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+
+#include "backend/installer.h"
 
 int main(int argc, char *argv[])
 {
@@ -8,7 +12,16 @@ int main(int argc, char *argv[])
     app.setOrganizationName("RMPlaysMC Studios");
     app.setApplicationName("Addons Maker Ultimate Setup");
 
+    QQuickStyle::setStyle("Basic");
+
+    Installer installerBackend;
+
     QQmlApplicationEngine engine;
+
+    engine.rootContext()->setContextProperty(
+        "installerBackend",
+        &installerBackend
+    );
 
     QObject::connect(
         &engine,
