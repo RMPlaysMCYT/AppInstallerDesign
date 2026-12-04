@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Studio.Application
 
 QtObject {
-    readonly property int width: 1024
-    readonly property int height: 768
+    readonly property int width: 809
+    readonly property int height: 416
 
     property string relativeFontDirectory: "fonts"
 
