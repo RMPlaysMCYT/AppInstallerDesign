@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RM Installer application configuration v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "productId", "productName", "publisher", "version", "framework", "platform", "architecture", "build", "installation", "uninstallation"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schemaVersion": {"const": 1},
+    "productId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+    "productName": {"type": "string", "minLength": 1},
+    "publisher": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "minLength": 1},
+    "framework": {"enum": ["flutter", "avalonia", "prebuilt"]},
+    "platform": {"enum": ["windows", "linux", "macos"]},
+    "architecture": {"enum": ["x64", "arm64"]},
+    "build": {
+      "type": "object", "additionalProperties": false,
+      "required": ["projectPath", "executable"],
+      "properties": {
+        "projectPath": {"type": "string", "minLength": 1},
+        "outputPath": {"type": "string", "minLength": 1},
+        "projectFile": {"type": "string", "minLength": 1},
+        "executable": {"type": "string", "minLength": 1},
+        "selfContained": {"type": "boolean", "default": true}
+      }
+    },
+    "installation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope", "directory"],
+      "properties": {
+        "scope": {"const": "user"},
+        "directory": {"type": "string", "minLength": 1},
+        "desktopShortcut": {"type": "boolean", "default": true},
+        "startMenuShortcut": {"type": "boolean", "default": true},
+        "registerUninstaller": {"type": "boolean", "default": true}
+      }
+    },
+    "uninstallation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["preserveUserProjects"],
+      "properties": {
+        "preserveUserProjects": {"const": true},
+        "removeSettingsByDefault": {"type": "boolean", "default": false}
+      }
+    },
+    "branding": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string"}, "subtitle": {"type": "string"}, "logo": {"type": "string"}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"framework": {"const": "flutter"}}}, "then": {"properties": {"build": {"required": ["outputPath"]}}}},
+    {"if": {"properties": {"framework": {"const": "avalonia"}}}, "then": {"properties": {"build": {"required": ["projectFile"]}}}}
+  ]
+}

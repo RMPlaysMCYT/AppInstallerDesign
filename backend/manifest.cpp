@@ -1,101 +1,58 @@
 #include "manifest.h"
-
+#include "filesystem.h"
 #include <QFile>
-#include <QDir>
 #include <QJsonArray>
-#include <QJsonObject>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSet>
 
-bool Manifest::load(
-    const QString &manifestPath,
-    QString &error
-)
+bool Manifest::load(const QString &manifestPath, QString &error)
 {
-    files.clear();
-
+    error.clear();
     QFile file(manifestPath);
-
-    if (!file.open(QIODevice::ReadOnly)) {
-        error = file.errorString();
-        return false;
+    if (!file.open(QIODevice::ReadOnly)) { error = file.errorString(); return false; }
+    if (file.size() > 64 * 1024 * 1024) { error = "Manifest too large."; return false; }
+    QJsonParseError parse;
+    const auto doc = QJsonDocument::fromJson(file.readAll(), &parse);
+    if (parse.error != QJsonParseError::NoError || !doc.isObject()) {
+        error = "Invalid manifest JSON."; return false;
     }
-
-    QJsonParseError parseError;
-
-    const QJsonDocument document =
-        QJsonDocument::fromJson(
-            file.readAll(),
-            &parseError
-        );
-
-    if (parseError.error != QJsonParseError::NoError ||
-        !document.isObject()) {
-
-        error = "Invalid installation manifest.";
-        return false;
+    const auto root = doc.object();
+    Manifest next;
+    next.productId = root.value("productId").toString();
+    next.productName = root.value("productName").toString();
+    next.publisher = root.value("publisher").toString();
+    next.version = root.value("version").toString();
+    next.executable = root.value("executable").toString();
+    if (root.value("schemaVersion").toInt() != 1 ||
+        !FileSystem::isSafeProductId(next.productId) || next.productName.trimmed().isEmpty() ||
+        next.publisher.trimmed().isEmpty() || next.version.trimmed().isEmpty() ||
+        !FileSystem::isSafeRelativePath(next.executable) || !root.value("files").isArray()) {
+        error = "Invalid manifest metadata."; return false;
     }
-
-    const QJsonObject root = document.object();
-
-    if (root.value("schemaVersion").toInt() != 1) {
-        error = "Unsupported manifest version.";
-        return false;
-    }
-
-    productId = root.value("productId").toString();
-    productName = root.value("productName").toString();
-    publisher = root.value("publisher").toString();
-    version = root.value("version").toString();
-    executable = root.value("executable").toString();
-
-    if (productId.isEmpty() ||
-        productName.isEmpty() ||
-        executable.isEmpty() ||
-        !root.value("files").isArray()) {
-
-        error = "Incomplete manifest.";
-        return false;
-    }
-
-    const QJsonArray entries =
-        root.value("files").toArray();
-
+    const auto entries = root.value("files").toArray();
+    if (entries.isEmpty() || entries.size() > 100000) { error = "Invalid file count."; return false; }
+    static const QRegularExpression hashPattern(QStringLiteral("^[0-9a-fA-F]{64}$"));
+    QSet<QString> paths;
+    bool hasExecutable = false;
     for (const auto &entry : entries) {
-
-        const QJsonObject object = entry.toObject();
-
-        InstalledFile installedFile;
-
-        installedFile.path =
-            QDir::fromNativeSeparators(
-                object.value("path").toString()
-            );
-
-        installedFile.size =
-            object.value("size").toInteger();
-
-        installedFile.sha256 =
-            object.value("sha256").toString();
-
-        const QString cleanPath =
-            QDir::cleanPath(installedFile.path);
-
-        if (installedFile.path.isEmpty() ||
-            QDir::isAbsolutePath(cleanPath) ||
-            cleanPath == "." ||
-            cleanPath == ".." ||
-            cleanPath.startsWith("../") ||
-            cleanPath.contains(':')) {
-
-            error = "Unsafe manifest path.";
-            files.clear();
-            return false;
+        const auto object = entry.toObject();
+        InstalledFile item;
+        item.path = object.value("path").toString();
+        item.size = object.value("size").toInteger(-1);
+        item.sha256 = object.value("sha256").toString();
+        const QString key = item.path.normalized(QString::NormalizationForm_C).toCaseFolded();
+        if (!entry.isObject() || !FileSystem::isSafeRelativePath(item.path) ||
+            item.size < 0 || !hashPattern.match(item.sha256).hasMatch() ||
+            key == "install-manifest.json" || paths.contains(key)) {
+            error = "Invalid or duplicate manifest entry: " + item.path; return false;
         }
-
-        installedFile.path = cleanPath;
-
-        files.append(installedFile);
+        paths.insert(key);
+        if (item.path == next.executable) hasExecutable = true;
+        next.files.append(item);
     }
-
+    if (!hasExecutable) { error = "Executable is not listed in manifest."; return false; }
+    *this = next;
     return true;
 }

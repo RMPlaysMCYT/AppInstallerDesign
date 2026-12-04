@@ -14,6 +14,7 @@
         <file>AppInstallerDesignContent/Screen02.ui.qml</file>
         <file>AppInstallerDesignContent/UninstallerApp.qml</file>
         <file>AppInstallerDesignContent/UninstallerController.qml</file>
+        <file>configs/addons-maker.json</file>
         <file>qtquickcontrols2.conf</file>
     </qresource>
 </RCC>
