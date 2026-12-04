@@ -1,9 +1,30 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(AddonsMakerSetup LANGUAGES CXX)
+project(AddonsMakerSetup
+    VERSION 1.0.0
+    LANGUAGES CXX
+)
+
+# ==========================================
+# Project settings
+# ==========================================
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+option(BUILD_INSTALLER "Build the installer" ON)
+option(BUILD_UNINSTALLER "Build the uninstaller" ON)
+
+set(QT_QML_OUTPUT_DIRECTORY
+    "${CMAKE_BINARY_DIR}/qml"
+)
+
+# ==========================================
+# Dependencies
+# ==========================================
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core
@@ -11,70 +32,56 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Qml
     Quick
     QuickControls2
+    Concurrent
 )
 
 qt_standard_project_setup(REQUIRES 6.8)
 
-# Installer executable
-
-qt_add_executable(setup
-    WIN32
-    main_installer.cpp
-)
-
-# Uninstaller executable
-
-qt_add_executable(uninstall
-    WIN32
-    main_uninstaller.cpp
-)
-
-target_link_libraries(setup PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Qml
-    Qt6::Quick
-    Qt6::QuickControls2
-)
-
-target_link_libraries(uninstall PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Qml
-    Qt6::Quick
-    Qt6::QuickControls2
-)
-
-
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-
-
-# Select the platform implementation
+# ==========================================
+# Platform selection
+# ==========================================
 
 if(WIN32)
+
     set(PLATFORM_SOURCE
         backend/platform/windows.cpp
     )
 
 elseif(APPLE)
+
     set(PLATFORM_SOURCE
         backend/platform/macos.cpp
     )
 
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+
     set(PLATFORM_SOURCE
         backend/platform/linux.cpp
     )
 
 else()
-    message(FATAL_ERROR "Unsupported operating system")
+
+    message(FATAL_ERROR
+        "Unsupported operating system"
+    )
+
 endif()
 
-# Shared backend library
+message(STATUS "Platform: ${CMAKE_SYSTEM_NAME}")
+message(STATUS "Platform source: ${PLATFORM_SOURCE}")
 
-add_library(installer_backend STATIC
+# ==========================================
+# Shared backend library
+# ==========================================
+
+add_library(rm_backend STATIC
+
+    backend/packageconfig.h
+    backend/packageconfig.cpp
+
+    backend/filesystem.h
+    backend/filesystem.cpp
+
     backend/manifest.h
     backend/manifest.cpp
 
@@ -82,26 +89,225 @@ add_library(installer_backend STATIC
     ${PLATFORM_SOURCE}
 )
 
-target_link_libraries(installer_backend PUBLIC
-    Qt6::Core
-)
-
-target_include_directories(installer_backend PUBLIC
+target_include_directories(rm_backend PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/backend
 )
 
-# Connect to the installer and uninstaller
-
-target_link_libraries(setup PRIVATE
-    installer_backend
+target_link_libraries(rm_backend PUBLIC
+    Qt6::Core
+    Qt6::Concurrent
 )
 
-target_link_libraries(uninstall PRIVATE
-    installer_backend
+if(MSVC)
+    target_compile_options(rm_backend PRIVATE /utf-8)
+endif()
+
+# ==========================================
+# Qt Design Studio Constants module
+# ==========================================
+
+set_source_files_properties(
+    AppInstallerDesign/Constants.qml
+
+    PROPERTIES
+        QT_QML_SINGLETON_TYPE TRUE
+        QT_RESOURCE_ALIAS Constants.qml
 )
 
-if(APPLE)
-    set_target_properties(setup uninstall PROPERTIES
+qt_add_qml_module(rm_constants
+    STATIC
+
+    URI AppInstallerDesign
+    VERSION 1.0
+
+    PLUGIN_TARGET rm_constantsplugin
+    CLASS_NAME RmConstantsPlugin
+
+    QML_FILES
+        AppInstallerDesign/Constants.qml
+)
+
+target_link_libraries(rm_constants PRIVATE
+    Qt6::Quick
+)
+
+# ==========================================
+# Shared QML interface
+# ==========================================
+
+set(QML_CONTENT_FILES
+
+    AppInstallerDesignContent/App.qml
+    AppInstallerDesignContent/Screen01.ui.qml
+    AppInstallerDesignContent/Screen02.ui.qml
+
+    AppInstallerDesignContent/InstallerController.qml
+    AppInstallerDesignContent/UninstallerController.qml
+    AppInstallerDesignContent/UninstallerApp.qml
+)
+
+# Collect image and font resources
+
+file(GLOB_RECURSE UI_ASSETS
+    LIST_DIRECTORIES false
+    CONFIGURE_DEPENDS
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/AppInstallerDesignContent/images/*"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AppInstallerDesignContent/fonts/*"
+)
+
+# Preserve relative resource paths
+
+foreach(QML_FILE IN LISTS QML_CONTENT_FILES)
+
+    get_filename_component(
+        FILE_NAME "${QML_FILE}" NAME
+    )
+
+    set_source_files_properties(
+        "${QML_FILE}"
+        PROPERTIES QT_RESOURCE_ALIAS "${FILE_NAME}"
+    )
+
+endforeach()
+
+foreach(ASSET IN LISTS UI_ASSETS)
+
+    file(RELATIVE_PATH ASSET_PATH
+        "${CMAKE_CURRENT_SOURCE_DIR}/AppInstallerDesignContent"
+        "${ASSET}"
+    )
+
+    set_source_files_properties(
+        "${ASSET}"
+        PROPERTIES QT_RESOURCE_ALIAS "${ASSET_PATH}"
+    )
+
+endforeach()
+
+qt_add_qml_module(rm_ui
+    STATIC
+
+    URI AppInstallerDesignContent
+    VERSION 1.0
+
+    PLUGIN_TARGET rm_uiplugin
+    CLASS_NAME RmUiPlugin
+
+    QML_FILES
+        ${QML_CONTENT_FILES}
+
+    RESOURCES
+        ${UI_ASSETS}
+
+    DEPENDENCIES
+        AppInstallerDesign
+)
+
+target_link_libraries(rm_ui PRIVATE
+    Qt6::Quick
+    Qt6::QuickControls2
+    rm_constants
+)
+
+# ==========================================
+# Common application libraries
+# ==========================================
+
+set(COMMON_LIBRARIES
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Concurrent
+
+    rm_backend
+    rm_constantsplugin
+    rm_uiplugin
+)
+
+# ==========================================
+# Installer executable
+# ==========================================
+
+if(BUILD_INSTALLER)
+
+    find_package(LibArchive REQUIRED)
+
+    add_library(rm_archive STATIC
+        backend/payloadarchive.h
+        backend/archive.cpp
+    )
+
+    target_link_libraries(rm_archive PUBLIC
+        rm_backend
+        LibArchive::LibArchive
+    )
+
+    qt_add_executable(setup
+
+        main_installer.cpp
+
+        backend/installer.h
+        backend/installer.cpp
+    )
+
+    target_link_libraries(setup PRIVATE
+        ${COMMON_LIBRARIES}
+        rm_archive
+    )
+
+    set_target_properties(setup PROPERTIES
+        WIN32_EXECUTABLE TRUE
         MACOSX_BUNDLE TRUE
     )
+
+    if(MSVC)
+        target_compile_options(setup PRIVATE /utf-8)
+        target_compile_options(rm_archive PRIVATE /utf-8)
+    endif()
+
 endif()
+
+# ==========================================
+# Uninstaller executable
+# ==========================================
+
+if(BUILD_UNINSTALLER)
+
+    qt_add_executable(uninstall
+
+        main_uninstaller.cpp
+
+        backend/uninstaller.h
+        backend/uninstaller.cpp
+    )
+
+    target_link_libraries(uninstall PRIVATE
+        ${COMMON_LIBRARIES}
+    )
+
+    set_target_properties(uninstall PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        MACOSX_BUNDLE TRUE
+    )
+
+    if(MSVC)
+        target_compile_options(uninstall PRIVATE /utf-8)
+    endif()
+
+endif()
+
+# ==========================================
+# Build summary
+# ==========================================
+
+message(STATUS "================================")
+message(STATUS "RM Installer Framework")
+message(STATUS "================================")
+message(STATUS "Installer:   ${BUILD_INSTALLER}")
+message(STATUS "Uninstaller: ${BUILD_UNINSTALLER}")
+message(STATUS "Qt Version:  ${Qt6_VERSION}")
+message(STATUS "Platform:    ${CMAKE_SYSTEM_NAME}")
+message(STATUS "================================")
