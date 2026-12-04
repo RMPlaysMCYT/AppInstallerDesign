@@ -1,8 +1,14 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickStyle>
+#include <QtQml/QQmlExtensionPlugin>
 
 #include "backend/uninstaller.h"
+
+
+Q_IMPORT_QML_PLUGIN(RmConstantsPlugin)
+Q_IMPORT_QML_PLUGIN(RmUiPlugin)
 
 int main(int argc, char *argv[])
 {
@@ -12,6 +18,8 @@ int main(int argc, char *argv[])
     app.setApplicationName(
         "Addons Maker Ultimate Uninstaller"
     );
+
+    QQuickStyle::setStyle("Basic");
 
     Uninstaller uninstallerBackend;
 

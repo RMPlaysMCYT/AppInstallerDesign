@@ -1,28 +1,26 @@
-    #include "uninstaller.h"
+#include "uninstaller.h"
 
-    #include <QTimer>
+#include <QTimer>
 
-    Uninstaller::Uninstaller(QObject *parent)
-        : QObject(parent)
-    {
-    }
+Uninstaller::Uninstaller(QObject *parent)
+    : QObject(parent)
+{
+}
 
-    void Uninstaller::startUninstall(bool removeSettings)
-    {
-        emit statusChanged("Preparing uninstallation...");
-        emit progressChanged(0);
+void Uninstaller::startUninstall(bool removeSettings)
+{
+    emit statusChanged("Preparing uninstallation...");
+    emit progressChanged(0);
 
-        auto *timer = new QTimer(this);
+    auto *timer = new QTimer(this);
 
-        timer->setProperty("progress", 0);
-
-        connect(timer, &QTimer::timeout, this,
-                [this, timer, removeSettings]() {
-
-            int progress =
-                timer->property("progress").toInt() + 5;
-
-            timer->setProperty("progress", progress);
+    connect(
+        timer,
+        &QTimer::timeout,
+        this,
+        [this, timer, removeSettings, progress = 0]() mutable
+        {
+            progress += 5;
 
             emit progressChanged(progress);
 
@@ -51,7 +49,8 @@
                 emit statusChanged("Completed");
                 emit completed();
             }
-        });
+        }
+    );
 
-        timer->start(200);
-    }
+    timer->start(200);
+}

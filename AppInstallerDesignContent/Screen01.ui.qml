@@ -100,7 +100,7 @@ Rectangle {
         y: 175
         width: 261
         height: 155
-        source: "../../../Downloads/image.png"
+        source: "images/image.png"
         fillMode: Image.PreserveAspectFit
     }
 

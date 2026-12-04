@@ -23,6 +23,16 @@ Window {
         anchors.fill: parent
     }
 
+    FontLoader {
+        id: interFont
+        source: "fonts/Inter-VariableFont_opsz,wght.ttf"
+    }
+
+    FontLoader {
+        id: interItalicFont
+        source: "fonts/Inter-Italic-VariableFont_opsz,wght.ttf"
+    }
+    
     MouseArea {
         anchors.top: parent.top
         anchors.left: parent.left

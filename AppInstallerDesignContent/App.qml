@@ -23,6 +23,16 @@ Window {
            ? qsTr("Addons Maker Ultimate Uninstaller")
            : qsTr("Addons Maker Ultimate Setup")
 
+    FontLoader {
+        id: interFont
+        source: "fonts/Inter-VariableFont_opsz,wght.ttf"
+    }
+
+    FontLoader {
+        id: interItalicFont
+        source: "fonts/Inter-Italic-VariableFont_opsz,wght.ttf"
+    }
+
     Loader {
         id: wizardLoader
         anchors.fill: parent

@@ -4,6 +4,11 @@
 #include <QQuickStyle>
 
 #include "backend/installer.h"
+#include <QtQml/QQmlExtensionPlugin>
+
+Q_IMPORT_QML_PLUGIN(RmConstantsPlugin)
+Q_IMPORT_QML_PLUGIN(RmUiPlugin)
+
 
 int main(int argc, char *argv[])
 {
