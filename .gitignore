@@ -1,0 +1,108 @@
+# ==========================================
+# Qt Design Studio / Qt Creator
+# ==========================================
+*.user
+*.user.*
+*.qmlproject.user
+*.qmlproject.user.*
+*.qmlproject.qtds
+*.pro.user
+*.pro.user.*
+*.autosave
+.qtcreator/
+
+# ==========================================
+# CMake build files
+# ==========================================
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+CMakeUserPresets.json
+.ninja_deps
+.ninja_log
+build.ninja
+
+# ==========================================
+# Compiled binaries and libraries
+# ==========================================
+*.exe
+*.dll
+*.so
+*.so.*
+*.dylib
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.app/
+*.dSYM/
+
+# ==========================================
+# Qt generated caches
+# ==========================================
+.qmlcache/
+*.qmlc
+*.jsc
+.qtc_clangd/
+.cache/
+
+# ==========================================
+# Installer distribution and payload
+# ==========================================
+/dist/
+/release/
+/staging/
+/payload/
+/packages/
+/artifacts/
+
+*.msi
+*.iso
+*.img
+*.dmg
+*.pkg
+*.run
+
+# ==========================================
+# IDE settings
+# ==========================================
+.vscode/
+.idea/
+.vs/
+*.suo
+
+# ==========================================
+# Operating system files
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# Temporary files and logs
+# ==========================================
+*.tmp
+*.temp
+*.bak
+*.log
+*~
+
+# ==========================================
+# Private signing credentials
+# ==========================================
+*.pfx
+*.p12
+*.key
+.env
+.env.local

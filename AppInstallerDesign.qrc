@@ -1,0 +1,19 @@
+<RCC>
+    <qresource>
+        <file>AppInstallerDesign.qmlproject</file>
+        <file>AppInstallerDesign/Constants.qml</file>
+        <file>AppInstallerDesign/EventListModel.qml</file>
+        <file>AppInstallerDesign/EventListSimulator.qml</file>
+        <file>AppInstallerDesign/qmldir</file>
+        <file>AppInstallerDesignContent/App.qml</file>
+        <file>AppInstallerDesignContent/fonts/Inter-Italic-VariableFont_opsz,wght.ttf</file>
+        <file>AppInstallerDesignContent/fonts/Inter-VariableFont_opsz,wght.ttf</file>
+        <file>AppInstallerDesignContent/images/image.png</file>
+        <file>AppInstallerDesignContent/InstallerController.qml</file>
+        <file>AppInstallerDesignContent/Screen01.ui.qml</file>
+        <file>AppInstallerDesignContent/Screen02.ui.qml</file>
+        <file>AppInstallerDesignContent/UninstallerApp.qml</file>
+        <file>AppInstallerDesignContent/UninstallerController.qml</file>
+        <file>qtquickcontrols2.conf</file>
+    </qresource>
+</RCC>
