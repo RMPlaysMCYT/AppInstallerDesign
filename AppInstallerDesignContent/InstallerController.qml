@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import QtQuick.Dialogs
 
 Item {
     id: root
@@ -27,6 +28,35 @@ Item {
         }
     }
 
+    function formatBytes(bytes) {
+        return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + " GiB" : (bytes / 1048576).toFixed(1) + " MiB"
+    }
+    function refreshDisk() {
+        if (!backend || busy || installer.state !== "Customize") return
+        const info = backend.diskInformation(installer.installationPath.text)
+        installer.diskStatus.text = info.valid ?
+            qsTr("App: %1   Required: %2   Free: %3   After: ~%4").arg(formatBytes(info.installedBytes)).arg(formatBytes(info.requiredBytes)).arg(formatBytes(info.availableBytes)).arg(formatBytes(Math.max(0, info.availableBytes - info.installedBytes))) : qsTr("Disk information unavailable")
+        const temp = info.tempRequiredBytes > 0 ? qsTr(" Temporary drive needs %1 (free %2).").arg(formatBytes(info.tempRequiredBytes)).arg(formatBytes(info.tempAvailableBytes)) : ""
+        installer.diskWarning.text = (info.error || "") + temp
+        installer.installButton.enabled = info.valid && info.sufficient
+    }
+    Timer { id: diskDelay; interval: 250; onTriggered: root.refreshDisk() }
+    Timer { interval: 2000; running: installer.state === "Customize" && !root.busy; repeat: true; onTriggered: root.refreshDisk() }
+    Connections {
+        target: installer.installationPath
+        function onTextChanged() { diskDelay.restart() }
+    }
+    FolderDialog {
+        id: destinationDialog
+        title: qsTr("Choose parent installation folder")
+        onAccepted: {
+            if (root.backend) installer.installationPath.text = root.backend.installPathFromFolder(selectedFolder)
+        }
+    }
+    Connections {
+        target: installer.browseButton
+        function onClicked() { destinationDialog.open() }
+    }
     Component.onCompleted: initializePath()
     onBackendChanged: Qt.callLater(initializePath)
 
@@ -44,6 +74,8 @@ Item {
     function failOperation(message) {
         busy = false
         installer.state = returnState
+        installer.installButton.enabled = true
+        refreshDisk()
         showError(message)
     }
 
@@ -71,8 +103,10 @@ Item {
     Connections {
         target: installer.customizeButton
         function onClicked() {
-            if (!root.busy)
+            if (!root.busy) {
                 installer.state = "Customize"
+                root.refreshDisk()
+            }
         }
     }
 
@@ -113,6 +147,13 @@ Item {
                 root.showError(qsTr("Please enter an installation directory."))
                 return
             }
+            const disk = root.backend.diskInformation(root.selectedInstallPath)
+            if (!disk.valid || !disk.sufficient) {
+                installer.state = "Customize"
+                root.refreshDisk()
+                root.showError(disk.error || qsTr("Insufficient free space."))
+                return
+            }
             root.createDesktopShortcut = installer.shortcutCheckBox.checked
 
             root.busy = true
@@ -151,6 +192,7 @@ Item {
                 return
             installer.installationProgress.value = 100
             installer.state = "Success"
+            installer.installButton.enabled = true
             installer.shortcutCheckBox.checked = true
 
             root.busy = false

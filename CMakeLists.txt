@@ -64,6 +64,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Qml
     Quick
     QuickControls2
+    QuickDialogs2
     Concurrent
 )
 
@@ -116,6 +117,9 @@ add_library(rm_backend STATIC
 
     backend/manifest.h
     backend/manifest.cpp
+
+    backend/installidentity.h
+    backend/operationresult.h
 
     backend/platform/platform.h
     ${PLATFORM_SOURCE}
@@ -239,6 +243,7 @@ qt_add_qml_module(rm_ui
 target_link_libraries(rm_ui PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::QuickDialogs2
     rm_constants
 )
 
@@ -252,6 +257,7 @@ set(COMMON_LIBRARIES
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::QuickDialogs2
     Qt6::Concurrent
 
     rm_backend
@@ -267,7 +273,7 @@ if(BUILD_INSTALLER)
 
     # A project-local archive.h can shadow the libarchive public header.
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/backend/archive.h")
-        message(WARNING "Check backend/archive.h: it may shadow libarchive's archive.h. Remove the obsolete placeholder if it is empty.")
+        message(FATAL_ERROR "Rename or remove backend/archive.h: it shadows libarchive's public header.")
     endif()
 
     find_package(LibArchive REQUIRED)
@@ -311,6 +317,7 @@ if(BUILD_INSTALLER)
         target_compile_options(rm_archive PRIVATE /utf-8)
     endif()
     if(EMBED_PAYLOAD)
+        target_compile_definitions(setup PRIVATE RM_EMBED_PAYLOAD=1)
         set(PAYLOAD_FILE
             "${CMAKE_CURRENT_SOURCE_DIR}/payload/application.tar"
             CACHE FILEPATH "Archive to embed in setup"
@@ -332,8 +339,17 @@ if(BUILD_INSTALLER)
             QT_RESOURCE_ALIAS "payload/application.tar"
         )
 
+        set(PAYLOAD_INFO_FILE "${CMAKE_CURRENT_SOURCE_DIR}/payload/payload-info.json"
+            CACHE FILEPATH "Payload size metadata")
+        get_filename_component(PAYLOAD_INFO_ABSOLUTE "${PAYLOAD_INFO_FILE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(NOT EXISTS "${PAYLOAD_INFO_ABSOLUTE}" OR IS_DIRECTORY "${PAYLOAD_INFO_ABSOLUTE}")
+            message(FATAL_ERROR "Missing payload metadata: ${PAYLOAD_INFO_ABSOLUTE}")
+        endif()
+        set_source_files_properties("${PAYLOAD_INFO_ABSOLUTE}" PROPERTIES QT_RESOURCE_ALIAS "payload/payload-info.json")
+        qt_add_resources(setup "payload_metadata" PREFIX "/" FILES "${PAYLOAD_INFO_ABSOLUTE}")
         qt_add_resources(setup "application_payload"
             BIG_RESOURCES
+            OPTIONS --no-compress
             PREFIX "/"
             FILES "${PAYLOAD_FILE_ABSOLUTE}"
         )
@@ -353,11 +369,17 @@ if(BUILD_UNINSTALLER)
 
         backend/uninstaller.h
         backend/uninstaller.cpp
+        helper/cleanup.cpp
+        helper/cleanup.h
     )
 
     target_link_libraries(uninstall PRIVATE
         ${COMMON_LIBRARIES}
     )
+
+    if(WIN32)
+        target_link_libraries(uninstall PRIVATE user32)
+    endif()
 
     set_target_properties(uninstall PROPERTIES
         WIN32_EXECUTABLE TRUE

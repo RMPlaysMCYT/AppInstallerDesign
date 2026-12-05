@@ -15,11 +15,15 @@ param(
     [string]$QtPath = 'C:/Qt/static-msvc-x64',
     [string]$VcpkgPath = 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/vcpkg',
     [switch]$StaticRuntime,
+    [string]$CrtDirectory,
+    [switch]$RequireStandalone,
+    [switch]$BootstrapRuntime,
     [switch]$PrepareOnly,
     [switch]$EmbedPayload,
     [ValidateRange(1,64)][int]$Jobs = 4
 )
 $ErrorActionPreference = 'Stop'
+if ($BootstrapRuntime -and (!$EmbedPayload -or $RequireStandalone)) { throw '-BootstrapRuntime requires -EmbedPayload and is an alternative to -RequireStandalone.' }
 $root = Split-Path $PSScriptRoot -Parent
 if (!$Config) { $Config = Join-Path $root 'configs/addons-maker.json' }
 $Config = (Resolve-Path -LiteralPath $Config).Path
@@ -58,6 +62,42 @@ foreach ($item in Get-ChildItem -LiteralPath $release.FullName -Force) {
 $maintenance = Join-Path $stage 'maintenance'
 New-Item -ItemType Directory -Path $maintenance | Out-Null
 Copy-Item -LiteralPath $Uninstaller -Destination (Join-Path $maintenance 'uninstall.exe')
+# App-local CRT for Flutter and (if /MD) the maintenance executable.
+# Only use files from the licensed Visual Studio redistributable directory.
+if (!$CrtDirectory -and $env:VCToolsRedistDir) {
+    $crt = @(Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue)
+    if ($crt.Count -eq 1) { $CrtDirectory = $crt[0].FullName }
+}
+if ($CrtDirectory) {
+    $crtFiles = @(Get-ChildItem -LiteralPath $CrtDirectory -File | Where-Object { $_.Name -match '^(msvcp140(?:_[0-9]+|_atomic_wait|_codecvt_ids)?|vcruntime140(?:_[0-9]+|_threads)?|concrt140|vccorlib140|vcomp140)\.dll$' })
+    if (!(($crtFiles.Name -contains 'msvcp140.dll') -and ($crtFiles.Name -contains 'vcruntime140.dll'))) { throw 'Select the x64 Microsoft.VC*.CRT redistributable directory, not System32.' }
+    foreach ($dll in $crtFiles) {
+        Copy-Item -LiteralPath $dll.FullName -Destination $stage -Force
+        if (!$StaticRuntime) { Copy-Item -LiteralPath $dll.FullName -Destination $maintenance -Force }
+    }
+} else { Write-Warning 'No CRT directory detected. Flutter and /MD maintenance may need the VC++ Redistributable. Pass -CrtDirectory to stage licensed x64 DLLs.' }
+if ($BootstrapRuntime -and !$CrtDirectory) { throw 'For -BootstrapRuntime, provide -CrtDirectory (licensed x64 CRT DLLs).' }
+if ($BootstrapRuntime -or $RequireStandalone) {
+    # Check directly imported CRT DLL names in staged binaries. This does not
+    # prove dynamically loaded plugins or non-CRT dependencies are available.
+    foreach ($binary in Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -in @('.exe','.dll') }) {
+        $imports = & dumpbin /dependents $binary.FullName | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "Cannot inspect staged PE: $($binary.FullName)" }
+        foreach ($line in ($imports -split '\r?\n')) {
+            $name = $line.Trim()
+            if ($name -match '^(msvcp140[^\s]*|vcruntime140[^\s]*|concrt140|vccorlib140|vcomp140)\.dll$') {
+                $appLocal = Join-Path $stage $name
+                if ($binary.FullName.StartsWith($maintenance + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { $appLocal = Join-Path $maintenance $name }
+                if (!(Test-Path -LiteralPath $appLocal -PathType Leaf)) { throw "Missing app-local CRT $name required by $($binary.Name). Review the appropriate licensed redistributable directory." }
+            }
+        }
+    }
+}
+if ($RequireStandalone) {
+    if (!$CrtDirectory) { throw 'For a standalone release, provide -CrtDirectory for the Flutter payload.' }
+    $imports = & dumpbin /dependents $Uninstaller | Out-String
+    if ($LASTEXITCODE -ne 0 -or $imports -match '(?im)^\s*(msvcp140[^\s]*|vcruntime140[^\s]*|concrt140|vccorlib140|vcomp140|Qt6[^\s]*)\.dll\s*$') { throw 'Uninstaller still imports Qt or MSVC DLLs; choose a compatible runtime-independent SDK/build.' }
+}
 & (Join-Path $PSScriptRoot 'generate-manifest.ps1') -Config $Config -Staging $stage
 $payload = Join-Path $payloadDir 'application.tar'
 $names = @(Get-ChildItem -LiteralPath $stage -Force | ForEach-Object { $_.Name })
@@ -66,6 +106,15 @@ $names = @(Get-ChildItem -LiteralPath $stage -Force | ForEach-Object { $_.Name }
 if ($LASTEXITCODE -ne 0) { throw 'TAR creation failed.' }
 & tar.exe -tf $payload | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'TAR listing failed.' }
+$inventory = Get-Content -LiteralPath (Join-Path $stage 'install-manifest.json') -Raw | ConvertFrom-Json
+$info = [ordered]@{
+    schemaVersion = 1
+    installedBytes = [long]$inventory.installedSizeBytes + (Get-Item -LiteralPath (Join-Path $stage 'install-manifest.json')).Length
+    archiveBytes = (Get-Item -LiteralPath $payload).Length
+    fileCount = @($inventory.files).Count + 1
+}
+$infoFile = Join-Path $payloadDir 'payload-info.json'
+[IO.File]::WriteAllText($infoFile, ($info | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "Staging: $stage"
 Write-Host "Payload: $payload"
 if ($PrepareOnly) { return }
@@ -79,13 +128,23 @@ $mode = if ($EmbedPayload) { 'embedded' } else { 'external' }
 $embed = if ($EmbedPayload) { 'ON' } else { 'OFF' }
 $build = Join-Path $root "build-installer-$triplet-$mode"
 $cmakeArgs = @('--fresh','-S',$root,'-B',$build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',"-DCMAKE_PREFIX_PATH=$QtPath","-DCMAKE_TOOLCHAIN_FILE=$toolchain","-DVCPKG_TARGET_TRIPLET=$triplet",'-DVCPKG_MANIFEST_MODE=ON',"-DUSE_STATIC_RUNTIME=$runtime",'-DBUILD_INSTALLER=ON','-DBUILD_UNINSTALLER=OFF',"-DEMBED_PAYLOAD=$embed")
-if ($EmbedPayload) { $cmakeArgs += "-DPAYLOAD_FILE=$payload" }
+if ($EmbedPayload) { $cmakeArgs += @("-DPAYLOAD_FILE=$payload", "-DPAYLOAD_INFO_FILE=$infoFile") }
 & cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { throw 'Installer configuration failed.' }
 & cmake --build $build --parallel $Jobs
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 $setup = Join-Path $build 'setup.exe'
 if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw "Missing output: $setup" }
-if (!$EmbedPayload) { Copy-Item -LiteralPath $payload -Destination (Join-Path $build 'application.tar') -Force }
+if (!$EmbedPayload) {
+    Copy-Item -LiteralPath $payload -Destination (Join-Path $build 'application.tar') -Force
+    Copy-Item -LiteralPath $infoFile -Destination (Join-Path $build 'payload-info.json') -Force
+}
+if ($RequireStandalone) {
+    $imports = & dumpbin /dependents $setup | Out-String
+    if ($LASTEXITCODE -ne 0 -or $imports -match '(?im)^\s*(msvcp140[^\s]*|vcruntime140[^\s]*|concrt140|vccorlib140|vcomp140|Qt6[^\s]*)\.dll\s*$') { throw 'Setup still imports Qt or MSVC DLLs. Do not distribute as runtime-independent.' }
+}
+if ($BootstrapRuntime) {
+    & (Join-Path $PSScriptRoot 'build-bootstrapper.ps1') -Setup $setup -CrtDirectory $CrtDirectory
+}
 Write-Host "Installer build output: $setup"
 Write-Warning 'Compilation is not proof of real install/uninstall behavior. Do not publish before testing the backend and runtime dependencies.'

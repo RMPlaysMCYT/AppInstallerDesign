@@ -1,19 +1,29 @@
 #include "payloadarchive.h"
 #include "filesystem.h"
 #include "manifest.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QSaveFile>
+#include <QByteArray>
+
 #include <archive.h>
 #include <archive_entry.h>
+
 #include <memory>
+#include <string>
+
+#ifndef ARCHIVE_VERSION_NUMBER
+#error "Wrong archive.h detected. Check for a conflicting local header."
+#endif
 
 namespace PayloadArchive {
 bool installVerified(const QString &archivePath, const QString &destination,
-                     const QString &expectedProductId, QString &error, Status status)
+                     const QString &expectedProductId, QString &error, Status status,
+                     const QString &requiredFile, const QString &expectedExecutable)
 {
     error.clear();
     if (!FileSystem::isSafeProductId(expectedProductId)) { error = "Invalid expected product ID."; return false; }
@@ -109,6 +119,14 @@ bool installVerified(const QString &archivePath, const QString &destination,
     const QString manifestPath = QDir(staging.path()).filePath("install-manifest.json");
     if (!manifest.load(manifestPath, error)) return false;
     if (manifest.productId != expectedProductId) { error = "Unexpected product ID."; return false; }
+    if (!expectedExecutable.isEmpty() && manifest.executable != expectedExecutable) {
+        error = "Unexpected main executable."; return false;
+    }
+    if (!requiredFile.isEmpty()) {
+        bool found = false;
+        for (const auto &item : manifest.files) if (item.path == requiredFile) { found = true; break; }
+        if (!found) { error = "Missing required maintenance file: " + requiredFile; return false; }
+    }
     QStringList actual;
     if (!FileSystem::listFiles(staging.path(), actual, error)) return false;
     QSet<QString> remaining(actual.begin(), actual.end());

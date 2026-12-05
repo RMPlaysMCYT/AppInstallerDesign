@@ -129,3 +129,5 @@ cmake_install.cmake
 build.ninja
 .ninja_deps
 .ninja_log
+AppInstallerDesign.zip
+AppInstallerDesign-v2.zip

@@ -20,6 +20,9 @@ Rectangle {
     property alias shortcutCheckBox: checkBox
     property alias installationPath: textField
     property alias installationStatus: text1
+    property alias browseButton: browseControl
+    property alias diskStatus: diskLabel
+    property alias diskWarning: diskWarningLabel
 
     property alias minimizeControl: minimizeButton
     property alias closeControl: closeButton
@@ -140,6 +143,27 @@ Rectangle {
     }
 
     Button {
+        id: browseControl
+        x: 526; y: 328; width: 95; height: 30
+        text: qsTr("Browse...")
+        visible: false
+    }
+    Text {
+        id: diskLabel
+        x: 21; y: 365; width: 760; height: 18
+        font.pixelSize: 12; color: "#222222"
+        visible: false
+        elide: Text.ElideRight
+    }
+    Text {
+        id: diskWarningLabel
+        x: 21; y: 384; width: 760; height: 29
+        font.pixelSize: 12; color: "#9b2525"
+        visible: false
+        wrapMode: Text.WordWrap
+    }
+
+    Button {
         id: closeButton
         x: 769
         y: 0
@@ -215,18 +239,22 @@ Rectangle {
             PropertyChanges {
                 target: checkBox
                 x: 21
-                y: 300
+                y: 298
+                height: 27
             }
 
             PropertyChanges {
                 target: textField
                 x: 21
-                y: 346
-                width: 557
-                height: 40
+                y: 328
+                width: 495
+                height: 30
                 visible: true
             }
 
+            PropertyChanges { target: browseControl; visible: true }
+            PropertyChanges { target: diskLabel; visible: true }
+            PropertyChanges { target: diskWarningLabel; visible: true }
             PropertyChanges {
                 target: button1
                 visible: false

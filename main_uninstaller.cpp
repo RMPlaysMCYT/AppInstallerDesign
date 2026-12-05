@@ -1,10 +1,13 @@
 #include <QGuiApplication>
+#include <QCoreApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QtQml/QQmlExtensionPlugin>
 
 #include "backend/uninstaller.h"
+#include "helper/cleanup.h"
+#include <cstring>
 
 
 Q_IMPORT_QML_PLUGIN(RmConstantsPlugin)
@@ -12,6 +15,10 @@ Q_IMPORT_QML_PLUGIN(RmUiPlugin)
 
 int main(int argc, char *argv[])
 {
+    if (argc > 1 && std::strcmp(argv[1], "--rm-cleanup") == 0) {
+        QCoreApplication cleanupApp(argc, argv);
+        return Cleanup::run(cleanupApp.arguments());
+    }
     QGuiApplication app(argc, argv);
 
     app.setOrganizationName("RMPlaysMC Studios");

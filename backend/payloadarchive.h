@@ -8,5 +8,6 @@ using Status = std::function<void(int, const QString &)>;
 // Call on a worker thread. The callback runs on that thread.
 bool installVerified(const QString &archivePath, const QString &destination,
                      const QString &expectedProductId, QString &error,
-                     Status status = {});
+                     Status status = {}, const QString &requiredFile = {},
+                     const QString &expectedExecutable = {});
 }

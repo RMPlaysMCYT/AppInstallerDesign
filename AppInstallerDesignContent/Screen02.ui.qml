@@ -102,7 +102,9 @@ Rectangle {
         id: checkBox
         x: 21
         y: 336
-        text: qsTr("Remove application settings")
+        text: qsTr("Application settings will be preserved")
+        enabled: false
+        checked: false
         transformOrigin: Item.Center
     }
 
@@ -257,10 +259,13 @@ Rectangle {
             PropertyChanges {
                 target: text3
                 x: 11
-                y: 337
+                y: 316
                 visible: true
-                text: qsTr("Thank you for using Addons Maker Ultimate!")
-                font.pixelSize: 17
+                text: qsTr("Application files removed. Click Finish to complete post-exit cleanup. Your projects and settings are preserved.")
+                width: 605
+                height: 65
+                wrapMode: Text.WordWrap
+                font.pixelSize: 14
             }
         }
     ]

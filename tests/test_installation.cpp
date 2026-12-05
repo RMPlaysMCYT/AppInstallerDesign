@@ -45,6 +45,26 @@ private slots:
         QVERIFY(QFileInfo::exists(dest + "/app.exe"));
         QVERIFY(!PayloadArchive::installVerified(archive, dest, "com.example.app", error));
     }
+    void rejectsMissingMaintenance() {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        const auto root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto archive = root + "/app.tar", dest = root + "/installed";
+        QVERIFY(makeTar(archive, "test"));
+        QString error;
+        QVERIFY(!PayloadArchive::installVerified(archive, dest, "com.example.app", error,
+                                               {}, "maintenance/uninstall.exe", "app.exe"));
+        QVERIFY(!QFileInfo::exists(dest));
+    }
+    void rejectsUnexpectedExecutable() {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        const auto root = QFileInfo(dir.path()).canonicalFilePath();
+        const auto archive = root + "/app.tar", dest = root + "/installed";
+        QVERIFY(makeTar(archive, "test"));
+        QString error;
+        QVERIFY(!PayloadArchive::installVerified(archive, dest, "com.example.app", error,
+                                               {}, {}, "wrong.exe"));
+        QVERIFY(!QFileInfo::exists(dest));
+    }
     void rejectsBadHash() {
         QTemporaryDir dir; QVERIFY(dir.isValid());
         const auto root = QFileInfo(dir.path()).canonicalFilePath();
