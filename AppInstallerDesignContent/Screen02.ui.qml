@@ -194,7 +194,7 @@ Rectangle {
 
     states: [
         State {
-            name: "Installing"
+            name: "Uninstalling"
 
             PropertyChanges {
                 target: checkBox

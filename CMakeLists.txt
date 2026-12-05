@@ -5,6 +5,16 @@ project(AddonsMakerSetup
     LANGUAGES CXX
 )
 
+option(USE_STATIC_RUNTIME
+    "Use static MSVC runtime" OFF
+)
+
+if(MSVC AND USE_STATIC_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
+endif()
+
 # ==========================================
 # Project settings
 # ==========================================
@@ -233,6 +243,8 @@ set(COMMON_LIBRARIES
 
 if(BUILD_INSTALLER)
 
+
+
     find_package(LibArchive REQUIRED)
 
     add_library(rm_archive STATIC
@@ -266,6 +278,25 @@ if(BUILD_INSTALLER)
     if(MSVC)
         target_compile_options(setup PRIVATE /utf-8)
         target_compile_options(rm_archive PRIVATE /utf-8)
+    endif()
+    option(EMBED_PAYLOAD "Embed application payload" OFF)
+
+    if(EMBED_PAYLOAD)
+
+        set(PAYLOAD_FILE
+            "${CMAKE_CURRENT_SOURCE_DIR}/payload/application.tar"
+        )
+
+        if(NOT EXISTS "${PAYLOAD_FILE}")
+            message(FATAL_ERROR "Application payload not found")
+        endif()
+
+        qt_add_resources(setup "application_payload"
+            PREFIX "/"
+            FILES
+                payload/application.tar
+        )
+
     endif()
 
 endif()
