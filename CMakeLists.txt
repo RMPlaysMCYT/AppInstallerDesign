@@ -5,16 +5,6 @@ project(AddonsMakerSetup
     LANGUAGES CXX
 )
 
-option(USE_STATIC_RUNTIME
-    "Use static MSVC runtime" OFF
-)
-
-if(MSVC AND USE_STATIC_RUNTIME)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY
-        "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-    )
-endif()
-
 # ==========================================
 # Project settings
 # ==========================================
@@ -30,6 +20,35 @@ option(BUILD_UNINSTALLER "Build the uninstaller" ON)
 
 option(USE_STATIC_RUNTIME "Use static MSVC runtime" OFF)
 option(EMBED_PAYLOAD "Embed application payload" OFF)
+
+if(NOT BUILD_INSTALLER AND NOT BUILD_UNINSTALLER)
+    message(FATAL_ERROR "Enable at least one build target.")
+endif()
+
+if(EMBED_PAYLOAD AND NOT BUILD_INSTALLER)
+    message(FATAL_ERROR "EMBED_PAYLOAD requires BUILD_INSTALLER=ON.")
+endif()
+
+# Only enable /MT when the Qt SDK and other libraries are compatible.
+if(MSVC AND USE_STATIC_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY
+        "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
+endif()
+
+# Catch common vcpkg/runtime configuration mistakes.
+if(MSVC AND BUILD_INSTALLER)
+    if(USE_STATIC_RUNTIME AND
+       (VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static-md" OR
+        VCPKG_TARGET_TRIPLET STREQUAL "x64-windows"))
+        message(FATAL_ERROR
+            "USE_STATIC_RUNTIME=ON requires a compatible static-CRT triplet.")
+    elseif(NOT USE_STATIC_RUNTIME AND
+           VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static")
+        message(WARNING
+            "x64-windows-static uses /MT. Verify the application and Qt SDK runtime settings.")
+    endif()
+endif()
 
 set(QT_QML_OUTPUT_DIRECTORY
     "${CMAKE_BINARY_DIR}/qml"
@@ -246,8 +265,6 @@ set(COMMON_LIBRARIES
 
 if(BUILD_INSTALLER)
 
-
-
     find_package(LibArchive REQUIRED)
 
     add_library(rm_archive STATIC
@@ -282,24 +299,33 @@ if(BUILD_INSTALLER)
         target_compile_options(setup PRIVATE /utf-8)
         target_compile_options(rm_archive PRIVATE /utf-8)
     endif()
-    option(EMBED_PAYLOAD "Embed application payload" OFF)
-
     if(EMBED_PAYLOAD)
-
         set(PAYLOAD_FILE
             "${CMAKE_CURRENT_SOURCE_DIR}/payload/application.tar"
+            CACHE FILEPATH "Archive to embed in setup"
         )
 
-        if(NOT EXISTS "${PAYLOAD_FILE}")
-            message(FATAL_ERROR "Application payload not found")
+        get_filename_component(PAYLOAD_FILE_ABSOLUTE
+            "${PAYLOAD_FILE}" ABSOLUTE
+            BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+        )
+
+        if(NOT EXISTS "${PAYLOAD_FILE_ABSOLUTE}" OR
+           IS_DIRECTORY "${PAYLOAD_FILE_ABSOLUTE}")
+            message(FATAL_ERROR
+                "Application payload not found: ${PAYLOAD_FILE_ABSOLUTE}")
         endif()
 
-        qt_add_resources(setup "application_payload"
-            PREFIX "/"
-            FILES
-                payload/application.tar
+        # Preserve the same runtime resource path for any input archive.
+        set_source_files_properties("${PAYLOAD_FILE_ABSOLUTE}" PROPERTIES
+            QT_RESOURCE_ALIAS "payload/application.tar"
         )
 
+        qt_add_resources(setup "application_payload"
+            BIG_RESOURCES
+            PREFIX "/"
+            FILES "${PAYLOAD_FILE_ABSOLUTE}"
+        )
     endif()
 
 endif()
@@ -333,12 +359,6 @@ if(BUILD_UNINSTALLER)
 
 endif()
 
-if(NOT BUILD_INSTALLER AND NOT BUILD_UNINSTALLER)
-    message(FATAL_ERROR
-        "Enable at least one build target."
-    )
-endif()
-
 # ==========================================
 # Build summary
 # ==========================================
@@ -351,7 +371,11 @@ message(STATUS "Uninstaller:    ${BUILD_UNINSTALLER}")
 message(STATUS "Static Runtime: ${USE_STATIC_RUNTIME}")
 message(STATUS "Embed Payload:  ${EMBED_PAYLOAD}")
 message(STATUS "Qt Version:     ${Qt6_VERSION}")
+message(STATUS "Qt SDK:         ${Qt6_DIR}")
 message(STATUS "Platform:       ${CMAKE_SYSTEM_NAME}")
 message(STATUS "Build Type:     ${CMAKE_BUILD_TYPE}")
 message(STATUS "vcpkg Triplet:  ${VCPKG_TARGET_TRIPLET}")
+if(BUILD_INSTALLER AND EMBED_PAYLOAD)
+    message(STATUS "Payload:       ${PAYLOAD_FILE_ABSOLUTE}")
+endif()
 message(STATUS "================================")
