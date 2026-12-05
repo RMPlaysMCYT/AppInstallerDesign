@@ -28,6 +28,9 @@ set(CMAKE_AUTORCC ON)
 option(BUILD_INSTALLER "Build the installer" ON)
 option(BUILD_UNINSTALLER "Build the uninstaller" ON)
 
+option(USE_STATIC_RUNTIME "Use static MSVC runtime" OFF)
+option(EMBED_PAYLOAD "Embed application payload" OFF)
+
 set(QT_QML_OUTPUT_DIRECTORY
     "${CMAKE_BINARY_DIR}/qml"
 )
@@ -330,6 +333,12 @@ if(BUILD_UNINSTALLER)
 
 endif()
 
+if(NOT BUILD_INSTALLER AND NOT BUILD_UNINSTALLER)
+    message(FATAL_ERROR
+        "Enable at least one build target."
+    )
+endif()
+
 # ==========================================
 # Build summary
 # ==========================================
@@ -337,8 +346,12 @@ endif()
 message(STATUS "================================")
 message(STATUS "RM Installer Framework")
 message(STATUS "================================")
-message(STATUS "Installer:   ${BUILD_INSTALLER}")
-message(STATUS "Uninstaller: ${BUILD_UNINSTALLER}")
-message(STATUS "Qt Version:  ${Qt6_VERSION}")
-message(STATUS "Platform:    ${CMAKE_SYSTEM_NAME}")
+message(STATUS "Installer:      ${BUILD_INSTALLER}")
+message(STATUS "Uninstaller:    ${BUILD_UNINSTALLER}")
+message(STATUS "Static Runtime: ${USE_STATIC_RUNTIME}")
+message(STATUS "Embed Payload:  ${EMBED_PAYLOAD}")
+message(STATUS "Qt Version:     ${Qt6_VERSION}")
+message(STATUS "Platform:       ${CMAKE_SYSTEM_NAME}")
+message(STATUS "Build Type:     ${CMAKE_BUILD_TYPE}")
+message(STATUS "vcpkg Triplet:  ${VCPKG_TARGET_TRIPLET}")
 message(STATUS "================================")
