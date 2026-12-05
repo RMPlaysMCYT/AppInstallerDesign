@@ -1,32 +1,32 @@
 {
-    "$schema": "./app.schema.json",
-    "schemaVersion": 1,
-    "productId": "com.rmplaysmc.addonsmaker",
-    "productName": "Addons Maker Ultimate",
-    "publisher": "RMPlaysMC Studios",
-    "version": "1.0.0",
-    "framework": "flutter",
-    "platform": "windows",
-    "architecture": "x64",
-    "build": {
-        "projectPath": "C:/Projects/addons_maker_desktop",
-        "outputPath": "build/windows/x64/runner/Release",
-        "executable": "addons_maker_desktop.exe"
-    },
-    "installation": {
-        "scope": "user",
-        "directory": "RMPlaysMC Studios/Addons Maker Ultimate",
-        "desktopShortcut": true,
-        "startMenuShortcut": true,
-        "registerUninstaller": true
-    },
-    "uninstallation": {
-        "preserveUserProjects": true,
-        "removeSettingsByDefault": false
-    },
-    "branding": {
-        "title": "Addons Maker Ultimate",
-        "subtitle": "Best Minecraft Bedrock Toolkit for Creators",
-        "logo": "images/image.png"
-    }
+  "$schema": "./app.schema.json",
+  "schemaVersion": 1,
+  "productId": "com.rmplaysmc.addonsmaker",
+  "productName": "Addons Maker Ultimate",
+  "publisher": "RMPlaysMC Studios",
+  "version": "1.0.0",
+  "framework": "flutter",
+  "platform": "windows",
+  "architecture": "x64",
+  "build": {
+    "projectPath": "H:/Projects/addons_maker_desktop",
+    "outputPath": "build/windows/x64/runner/Release",
+    "executable": "addons_maker_desktop.exe"
+  },
+  "installation": {
+    "scope": "user",
+    "directory": "RMPlaysMC Studios/Addons Maker Ultimate",
+    "desktopShortcut": true,
+    "startMenuShortcut": true,
+    "registerUninstaller": true
+  },
+  "uninstallation": {
+    "preserveUserProjects": true,
+    "removeSettingsByDefault": false
+  },
+  "branding": {
+    "title": "Addons Maker Ultimate",
+    "subtitle": "Best Minecraft Bedrock Toolkit for Creators",
+    "logo": "images/studio_logo.png"
+  }
 }

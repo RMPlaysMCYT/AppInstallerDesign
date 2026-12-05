@@ -265,6 +265,11 @@ set(COMMON_LIBRARIES
 
 if(BUILD_INSTALLER)
 
+    # A project-local archive.h can shadow the libarchive public header.
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/backend/archive.h")
+        message(WARNING "Check backend/archive.h: it may shadow libarchive's archive.h. Remove the obsolete placeholder if it is empty.")
+    endif()
+
     find_package(LibArchive REQUIRED)
 
     add_library(rm_archive STATIC
@@ -276,6 +281,12 @@ if(BUILD_INSTALLER)
         rm_backend
         LibArchive::LibArchive
     )
+
+    # libarchive's public headers use dllimport by default on Windows.
+    if(WIN32 AND (VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static-md" OR
+                  VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static"))
+        target_compile_definitions(rm_archive PRIVATE LIBARCHIVE_STATIC)
+    endif()
 
     qt_add_executable(setup
 
