@@ -20,6 +20,7 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint
 
     UninstallerController {
+        id: controller
         anchors.fill: parent
     }
 
@@ -33,6 +34,20 @@ Window {
         source: "fonts/Inter-Italic-VariableFont_opsz,wght.ttf"
     }
     
+    palette.window: "#eaeaea"
+    palette.windowText: "#111111"
+    palette.text: "#111111"
+    palette.button: "#dddddd"
+    palette.buttonText: "#111111"
+    palette.base: "#ffffff"
+    palette.highlight: "#333333"
+    palette.highlightedText: "#ffffff"
+
+    onClosing: function(close) {
+        if (controller.busy)
+            close.accepted = false
+    }
+
     MouseArea {
         anchors.top: parent.top
         anchors.left: parent.left

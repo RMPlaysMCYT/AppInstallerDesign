@@ -136,7 +136,7 @@ Rectangle {
         x: 21
         y: 346
         visible: false
-        placeholderText: qsTr("Text Field")
+        placeholderText: qsTr("Installation directory")
     }
 
     Button {
@@ -145,11 +145,12 @@ Rectangle {
         y: 0
         width: 40
         height: 40
-        text: qsTr("X")
+        text: qsTr("×")
         font.pixelSize: 22
         font.bold: true
         font.family: "Inter"
         flat: true
+        hoverEnabled: true
         clip: false
 
         background: Rectangle {
@@ -159,6 +160,14 @@ Rectangle {
             width: 40
             height: 40
             color: closeButton.down ? "#B91C1C" : closeButton.hovered ? "#E81123" : "transparent"
+        }
+
+        contentItem: Text {
+            text: closeButton.text
+            font: closeButton.font
+            color: closeButton.hovered || closeButton.down ? "#ffffff" : "#222222"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
@@ -172,6 +181,7 @@ Rectangle {
         font.pixelSize: 22
         font.family: "Inter"
         flat: true
+        hoverEnabled: true
         clip: false
 
         background: Rectangle {
@@ -238,12 +248,13 @@ Rectangle {
             PropertyChanges {
                 target: text1
                 x: 8
-                y: 342
-                width: 207
-                height: 28
+                y: 323
+                width: 390
+                height: 48
                 visible: true
                 text: qsTr("INSTALLING")
-                font.pixelSize: 24
+                font.pixelSize: 18
+                wrapMode: Text.WordWrap
                 font.styleName: "Bold"
                 font.family: "Inter"
             }
@@ -272,7 +283,7 @@ Rectangle {
 
             PropertyChanges {
                 target: button
-                text: qsTr("FIINISH")
+                text: qsTr("FINISH")
             }
 
             PropertyChanges {

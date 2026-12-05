@@ -16,12 +16,7 @@ Window {
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    property bool uninstallMode:
-        Qt.application.arguments.indexOf("--uninstall") !== -1
-
-    title: uninstallMode
-           ? qsTr("Addons Maker Ultimate Uninstaller")
-           : qsTr("Addons Maker Ultimate Setup")
+    title: qsTr("Addons Maker Ultimate Setup")
 
     FontLoader {
         id: interFont
@@ -33,25 +28,23 @@ Window {
         source: "fonts/Inter-Italic-VariableFont_opsz,wght.ttf"
     }
 
-    Loader {
-        id: wizardLoader
+    InstallerController {
+        id: controller
         anchors.fill: parent
-
-        sourceComponent: window.uninstallMode
-                         ? uninstallerComponent
-                         : installerComponent
     }
 
-    Component {
-        id: installerComponent
+    palette.window: "#eaeaea"
+    palette.windowText: "#111111"
+    palette.text: "#111111"
+    palette.button: "#dddddd"
+    palette.buttonText: "#111111"
+    palette.base: "#ffffff"
+    palette.highlight: "#333333"
+    palette.highlightedText: "#ffffff"
 
-        InstallerController {}
-    }
-
-    Component {
-        id: uninstallerComponent
-
-        UninstallerController {}
+    onClosing: function(close) {
+        if (controller.busy)
+            close.accepted = false
     }
 
     MouseArea {

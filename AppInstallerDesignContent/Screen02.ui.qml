@@ -93,7 +93,7 @@ Rectangle {
         id: text2
         x: 28
         y: 314
-        text: qsTr("Would You Like to Remove this application and it's components?")
+        text: qsTr("Would you like to remove this application and its components?")
         font.pixelSize: 16
         font.family: "Inter"
     }
@@ -102,7 +102,7 @@ Rectangle {
         id: checkBox
         x: 21
         y: 336
-        text: qsTr("Remove any Application Settings")
+        text: qsTr("Remove application settings")
         transformOrigin: Item.Center
     }
 
@@ -115,25 +115,18 @@ Rectangle {
         font.pixelSize: 12
     }
 
-    TextField {
-        id: textField
-        x: 21
-        y: 346
-        visible: false
-        placeholderText: qsTr("Text Field")
-    }
-
     Button {
         id: closeButton
         x: 769
         y: 0
         width: 40
         height: 40
-        text: qsTr("X")
+        text: qsTr("×")
         font.pixelSize: 22
         font.bold: true
         font.family: "Inter"
         flat: true
+        hoverEnabled: true
         clip: false
 
         background: Rectangle {
@@ -143,6 +136,14 @@ Rectangle {
             width: 40
             height: 40
             color: closeButton.down ? "#B91C1C" : closeButton.hovered ? "#E81123" : "transparent"
+        }
+
+        contentItem: Text {
+            text: closeButton.text
+            font: closeButton.font
+            color: closeButton.hovered || closeButton.down ? "#ffffff" : "#222222"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
@@ -156,6 +157,7 @@ Rectangle {
         font.pixelSize: 22
         font.family: "Inter"
         flat: true
+        hoverEnabled: true
         clip: false
 
         background: Rectangle {
@@ -209,12 +211,13 @@ Rectangle {
             PropertyChanges {
                 target: text1
                 x: 27
-                y: 342
-                width: 207
-                height: 28
+                y: 323
+                width: 390
+                height: 48
                 visible: true
                 text: qsTr("UNINSTALLING")
-                font.pixelSize: 24
+                font.pixelSize: 18
+                wrapMode: Text.WordWrap
                 font.styleName: "Bold"
                 font.family: "Inter"
             }
@@ -239,12 +242,11 @@ Rectangle {
             PropertyChanges {
                 target: checkBox
                 visible: false
-                text: qsTr("Launch Addons Maker Ultimate")
             }
 
             PropertyChanges {
                 target: button
-                text: qsTr("FIINISH")
+                text: qsTr("FINISH")
             }
 
             PropertyChanges {
@@ -257,7 +259,7 @@ Rectangle {
                 x: 11
                 y: 337
                 visible: true
-                text: qsTr("Thank you for choosing the program and we will see you again soon")
+                text: qsTr("Thank you for using Addons Maker Ultimate!")
                 font.pixelSize: 17
             }
         }
