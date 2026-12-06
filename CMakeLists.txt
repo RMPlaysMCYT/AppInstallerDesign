@@ -68,11 +68,21 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Concurrent
 )
 
+if(WIN32)
+    enable_language(RC)
+endif()
+
+
+
 qt_standard_project_setup(REQUIRES 6.8)
+
+
 
 # ==========================================
 # Platform selection
 # ==========================================
+
+
 
 if(WIN32)
 
@@ -265,6 +275,42 @@ set(COMMON_LIBRARIES
     rm_uiplugin
 )
 
+# Embed each executable's Qt PNG resource and Windows PE icon.
+# Run extrait.py before configuring a Windows build.
+function(rm_embed_icon target icon_name)
+    set(icon_png "${CMAKE_CURRENT_SOURCE_DIR}/${icon_name}.png")
+    if(NOT EXISTS "${icon_png}")
+        message(FATAL_ERROR "Missing branding PNG: ${icon_png}")
+    endif()
+
+    set_source_files_properties("${icon_png}" PROPERTIES
+        QT_RESOURCE_ALIAS "${icon_name}.png"
+    )
+    qt_add_resources(${target} "${target}_branding"
+        PREFIX "/icons"
+        FILES "${icon_png}"
+    )
+
+    if(WIN32)
+        set(icon_ico "${CMAKE_CURRENT_SOURCE_DIR}/${icon_name}.ico")
+        if(NOT EXISTS "${icon_ico}")
+            message(FATAL_ERROR "Missing ${icon_ico}. Run extrait.py first.")
+        endif()
+
+        # Generate an RC file with an absolute path; avoids working-directory
+        # issues when Ninja invokes the resource compiler.
+        set(icon_rc "${CMAKE_CURRENT_BINARY_DIR}/${target}-icon.rc")
+        file(CONFIGURE OUTPUT "${icon_rc}"
+            CONTENT "1 ICON \"@icon_ico@\"\n"
+            @ONLY
+        )
+        set_property(SOURCE "${icon_rc}" APPEND PROPERTY
+            OBJECT_DEPENDS "${icon_ico}"
+        )
+        target_sources(${target} PRIVATE "${icon_rc}")
+    endif()
+endfunction()
+
 # ==========================================
 # Installer executable
 # ==========================================
@@ -301,6 +347,8 @@ if(BUILD_INSTALLER)
         backend/installer.h
         backend/installer.cpp
     )
+
+    rm_embed_icon(setup Installer)
 
     target_link_libraries(setup PRIVATE
         ${COMMON_LIBRARIES}
@@ -372,6 +420,8 @@ if(BUILD_UNINSTALLER)
         helper/cleanup.cpp
         helper/cleanup.h
     )
+
+    rm_embed_icon(uninstall Uninstaller)
 
     target_link_libraries(uninstall PRIVATE
         ${COMMON_LIBRARIES}
