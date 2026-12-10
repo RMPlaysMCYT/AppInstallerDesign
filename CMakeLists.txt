@@ -294,7 +294,7 @@ function(rm_embed_icon target icon_name)
     if(WIN32)
         set(icon_ico "${CMAKE_CURRENT_SOURCE_DIR}/${icon_name}.ico")
         if(NOT EXISTS "${icon_ico}")
-            message(FATAL_ERROR "Missing ${icon_ico}. Run extrait.py first.")
+            message(FATAL_ERROR "Missing ${icon_ico}. Run image_conv.py first (or copy the generated ICO files into the project root).")
         endif()
 
         # Generate an RC file with an absolute path; avoids working-directory

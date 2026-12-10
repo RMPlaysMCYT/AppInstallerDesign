@@ -1,0 +1,91 @@
+name: Package Windows application with RM Installer
+on:
+  workflow_call:
+    inputs:
+      source-ref:
+        description: Exact same reviewed revision as reusable workflow reference
+        required: true
+        type: string
+      artifact-name:
+        description: Windows Flutter ZIP artifact from the caller run
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - name: Checkout caller application
+        uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - name: Checkout pinned installer framework
+        uses: actions/checkout@v4
+        with:
+          repository: RMPlaysMCYT/AppInstallerDesign
+          ref: ${{ inputs.source-ref }}
+          path: installer
+          persist-credentials: false
+      - name: Download Windows application
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: incoming
+      - name: Extract and validate Flutter release
+        shell: pwsh
+        run: |
+          Expand-Archive incoming/AddonsMakerUltimate-Windows-x64-portable.zip -DestinationPath flutter-release
+          if (!(Test-Path 'flutter-release/addons_maker_desktop.exe')) { throw 'Flutter application executable missing' }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate version and generate installer icons
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $line = Select-String -Path app/pubspec.yaml -Pattern '^version:\s*([^\s#]+)' | Select-Object -First 1
+          if (!$line) { throw 'Missing app version' }
+          $version = $line.Matches[0].Groups[1].Value.Split('+')[0]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match pubspec version' }
+          $config = Get-Content installer/configs/addons-maker.json -Raw | ConvertFrom-Json
+          $config.version = $version
+          $config.build.projectPath = Join-Path $env:GITHUB_WORKSPACE 'app'
+          $config | ConvertTo-Json -Depth 20 | Set-Content installer/configs/addons-maker.json -Encoding utf8
+          python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Pillow install failed' }
+          python installer/image_conv.py
+          if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
+      - name: Prepare static Qt SDK
+        uses: ./installer/.github/actions/static-qt-windows
+      - name: Compile uninstaller, setup and bootstrapper
+        shell: pwsh
+        working-directory: installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qt = $env:RM_QT_STATIC
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          if (!$vcpkg) { $vcpkg = 'C:/vcpkg' }
+          if (!(Test-Path "$vcpkg/scripts/buildsystems/vcpkg.cmake")) { throw 'vcpkg missing' }
+          if (!$env:VCToolsRedistDir) { throw 'MSVC redistributable directory missing' }
+          $crt = @(Get-ChildItem (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT')
+          if ($crt.Count -ne 1) { throw 'Could not identify a unique x64 CRT directory' }
+          .\scripts\build-uninstaller.ps1 -QtPath $qt -Jobs 2
+          .\scripts\build-installer.ps1 `
+            -QtPath $qt -VcpkgPath $vcpkg `
+            -ReleasePath (Join-Path $env:GITHUB_WORKSPACE 'flutter-release') `
+            -CrtDirectory $crt[0].FullName -EmbedPayload -BootstrapRuntime -Jobs 2
+          if (!(Test-Path dist/AddonsMakerUltimateSetup.exe)) { throw 'Bootstrapper missing' }
+          Rename-Item dist/AddonsMakerUltimateSetup.exe AddonsMakerUltimate-Setup-Windows-x64-EXPERIMENTAL.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64-experimental
+          path: installer/dist/AddonsMakerUltimate-Setup-Windows-x64-EXPERIMENTAL.exe
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true

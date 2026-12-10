@@ -1,0 +1,18 @@
+name: Warm static Qt SDK cache (Windows)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: ./.github/actions/static-qt-windows
+      - run: echo 'Qt SDK ready in this repository cache scope.'

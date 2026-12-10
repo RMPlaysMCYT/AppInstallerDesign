@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QIcon>
 #include <QCoreApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -20,6 +21,7 @@ int main(int argc, char *argv[])
         return Cleanup::run(cleanupApp.arguments());
     }
     QGuiApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/Uninstaller.png")));
 
     app.setOrganizationName("RMPlaysMC Studios");
     app.setApplicationName(

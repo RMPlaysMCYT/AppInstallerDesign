@@ -41,6 +41,14 @@ foreach ($name in $names) {
     $id++
 }
 $header += '};'
+# Use the same product icon on the outer, user-facing executable.
+$InstallerIcon = Join-Path $root 'Installer.ico'
+if (!(Test-Path -LiteralPath $InstallerIcon -PathType Leaf)) {
+    throw "Missing installer icon: $InstallerIcon. Run image_conv.py first."
+}
+Copy-Item -LiteralPath $InstallerIcon -Destination (Join-Path $build 'Installer.ico') -Force
+# Icon group ID 1 is separate from the RCDATA payload IDs (100+).
+$rc += '1 ICON "Installer.ico"'
 $rc | Set-Content -LiteralPath (Join-Path $build 'bootstrap.rc') -Encoding ASCII
 $header | Set-Content -LiteralPath (Join-Path $build 'bootstrap-files.h') -Encoding ASCII
 Push-Location $build

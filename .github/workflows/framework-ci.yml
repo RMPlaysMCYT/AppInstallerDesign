@@ -1,0 +1,105 @@
+name: Qt framework compile checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      source-ref:
+        description: Reviewed AppInstallerDesign revision (required by external caller)
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  compile:
+    name: Qt compile (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, platform: windows-x64}
+          - {runner: macos-15, platform: macos-arm64}
+          - {runner: ubuntu-24.04, platform: linux-x64}
+    steps:
+      - name: Checkout framework (standalone)
+        if: github.repository == 'RMPlaysMCYT/AppInstallerDesign'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-ref || github.sha }}
+          persist-credentials: false
+      - name: Checkout framework (external caller)
+        if: github.repository != 'RMPlaysMCYT/AppInstallerDesign'
+        uses: actions/checkout@v4
+        with:
+          repository: RMPlaysMCYT/AppInstallerDesign
+          ref: ${{ inputs.source-ref }}
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libarchive-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0
+      - name: Install macOS libarchive
+        if: runner.os == 'macOS'
+        run: brew install libarchive ninja
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+      - name: Windows icons and configuration
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Pillow install failed' }
+          python image_conv.py
+          if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          if (!$vcpkg) { $vcpkg = 'C:/vcpkg' }
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DVCPKG_MANIFEST_MODE=ON -DBUILD_INSTALLER=ON -DBUILD_UNINSTALLER=ON -DEMBED_PAYLOAD=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed' }
+      - name: macOS configuration
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          archive=$(brew --prefix libarchive)
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR;$archive" "-DLibArchive_INCLUDE_DIR=$archive/include" "-DLibArchive_LIBRARY=$archive/lib/libarchive.dylib" -DCMAKE_OSX_ARCHITECTURES=arm64 -DBUILD_INSTALLER=ON -DBUILD_UNINSTALLER=ON -DEMBED_PAYLOAD=OFF
+      - name: Linux configuration
+        if: runner.os == 'Linux'
+        shell: bash
+        run: cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR" -DBUILD_INSTALLER=ON -DBUILD_UNINSTALLER=ON -DEMBED_PAYLOAD=OFF
+      - name: Build both targets
+        run: cmake --build build-ci --parallel 2 --target setup uninstall
+      - name: Verify Windows outputs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($f in @('setup.exe','uninstall.exe')) {
+            if (!(Test-Path "build-ci/$f")) { throw "Missing $f" }
+          }
+      - name: Verify macOS outputs
+        if: runner.os == 'macOS'
+        run: |
+          test -x build-ci/setup.app/Contents/MacOS/setup
+          test -x build-ci/uninstall.app/Contents/MacOS/uninstall
+      - name: Verify Linux outputs
+        if: runner.os == 'Linux'
+        run: |
+          test -x build-ci/setup
+          test -x build-ci/uninstall
+      # Compile-only: no payload or runtime deployment; never publish these as installers.
+      - name: Build result
+        run: echo 'Both targets compiled; installation behavior not tested.'

@@ -1,4 +1,6 @@
 #include <QGuiApplication>
+#include <QIcon>
+#include <QCoreApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -13,6 +15,7 @@ Q_IMPORT_QML_PLUGIN(RmUiPlugin)
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/Installer.png")));
 
     app.setOrganizationName("RMPlaysMC Studios");
     app.setApplicationName("Addons Maker Ultimate Setup");

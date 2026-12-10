@@ -1,0 +1,52 @@
+name: Static Qt SDK for Windows x64
+description: Build or restore static Qt with dynamic MSVC runtime
+inputs:
+  qt-version:
+    description: Qt release tag without the v prefix
+    default: '6.8.3'
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Detect MSVC version
+      id: compiler
+      shell: pwsh
+      run: |
+        if (!$env:VCToolsVersion) { throw 'Run MSVC developer environment setup first' }
+        "version=$($env:VCToolsVersion.Trim())" >> $env:GITHUB_OUTPUT
+    - name: Restore Qt SDK
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: C:/qt-static
+        key: qt-${{ inputs.qt-version }}-windows2022-x64-msvc-${{ steps.compiler.outputs.version }}-md-quick-v2
+    - name: Build Qt SDK on cache miss
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        QT_VERSION: ${{ inputs.qt-version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        git clone --depth 1 --branch "v$env:QT_VERSION" https://github.com/qt/qt5.git C:/qt-src
+        if ($LASTEXITCODE -ne 0) { throw 'Qt clone failed' }
+        Push-Location C:/qt-src
+        try {
+          & .\configure.bat -init-submodules -submodules qtbase,qtdeclarative,qtshadertools,qtsvg
+          if ($LASTEXITCODE -ne 0) { throw 'Qt submodule initialization failed' }
+        } finally { Pop-Location }
+        New-Item -ItemType Directory -Force C:/qt-build | Out-Null
+        Push-Location C:/qt-build
+        try {
+          & C:/qt-src/configure.bat -prefix C:/qt-static -release -static -opensource -confirm-license -nomake examples -nomake tests -submodules qtbase,qtdeclarative,qtshadertools,qtsvg -- '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
+          if ($LASTEXITCODE -ne 0) { throw 'Qt configure failed' }
+          cmake --build . --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Qt build failed' }
+          cmake --install .
+          if ($LASTEXITCODE -ne 0) { throw 'Qt install failed' }
+        } finally { Pop-Location }
+        Remove-Item C:/qt-src,C:/qt-build -Recurse -Force
+    - name: Verify SDK
+      shell: pwsh
+      run: |
+        if (!(Test-Path 'C:/qt-static/lib/cmake/Qt6/Qt6Config.cmake')) { throw 'Static Qt SDK missing' }
+        'RM_QT_STATIC=C:/qt-static' >> $env:GITHUB_ENV

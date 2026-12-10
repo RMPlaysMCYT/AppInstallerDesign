@@ -6,7 +6,10 @@ try:
     from PIL import Image, ImageOps
 except ImportError:
     raise SystemExit(
-        f'Pillow is missing. Run: "{sys.executable}" -m pip install Pillow'
+        "Pillow is missing from this Python environment.\n"
+        "Run from the project root:\n"
+        "  uv run --no-project --python 3.12 --with Pillow .\\image_conv.py\n"
+        "Or install Pillow into your project virtual environment."
     )
 
 ROOT = Path(__file__).resolve().parent
