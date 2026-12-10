@@ -1,0 +1,65 @@
+name: Package macOS Qt and Flutter development preview
+on:
+  workflow_call:
+    inputs:
+      source-ref:
+        description: Same reviewed AppInstallerDesign revision as the workflow reference
+        required: true
+        type: string
+      artifact-name:
+        description: macOS Flutter ZIP artifact from the caller run
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout installer framework
+        uses: actions/checkout@v4
+        with:
+          repository: RMPlaysMCYT/AppInstallerDesign
+          ref: ${{ inputs.source-ref }}
+          path: installer
+          persist-credentials: false
+      - name: Download Flutter application
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: incoming
+      - name: Install native build tools
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          command -v ninja >/dev/null || brew install ninja
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          if [[ ! -f "$sdk/usr/include/archive.h" || ! -f "$sdk/usr/lib/libarchive.tbd" ]]; then
+            brew list --versions libarchive >/dev/null || brew install libarchive
+          fi
+      - name: Setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          cache: true
+      - name: Compile and deploy preview
+        shell: bash
+        run: |
+          bash installer/scripts/build-installer-macos.sh \
+            "$GITHUB_WORKSPACE/incoming/AddonsMakerUltimate-macOS-app.zip" \
+            "$GITHUB_WORKSPACE/preview-stage"
+      - name: Create and verify disk image
+        shell: bash
+        run: |
+          bash installer/scripts/create-dmg.sh "$GITHUB_WORKSPACE/preview-stage" \
+            "$GITHUB_WORKSPACE/dist/AddonsMakerUltimate-macOS-arm64-Setup-PREVIEW.dmg"
+      - name: Upload development preview (not for release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-macos-arm64
+          path: dist/AddonsMakerUltimate-macOS-arm64-Setup-PREVIEW.dmg
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
