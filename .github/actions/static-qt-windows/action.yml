@@ -39,8 +39,17 @@ runs:
         try {
           & C:/qt-src/configure.bat -prefix C:/qt-static -release -static -opensource -confirm-license -nomake examples -nomake tests -submodules qtbase,qtdeclarative,qtshadertools,qtsvg -- '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
           if ($LASTEXITCODE -ne 0) { throw 'Qt configure failed' }
-          cmake --build . --parallel 2
-          if ($LASTEXITCODE -ne 0) { throw 'Qt build failed' }
+          $log = Join-Path $env:RUNNER_TEMP 'qt-static-build.log'
+          # Capture the native compiler's actual output, not only the wrapper error.
+          $PSNativeCommandUseErrorActionPreference = $false
+          cmake --build . --parallel 2 --verbose 2>&1 | Tee-Object -FilePath $log
+          $buildExitCode = $LASTEXITCODE
+          if ($buildExitCode -ne 0) {
+            Write-Host "Qt build exit code: $buildExitCode"
+            Write-Host 'Last 100 lines of Qt build log:'
+            Get-Content $log -Tail 100
+            throw "Qt build failed (exit code $buildExitCode). See qt-static-build.log."
+          }
           cmake --install .
           if ($LASTEXITCODE -ne 0) { throw 'Qt install failed' }
         } finally { Pop-Location }

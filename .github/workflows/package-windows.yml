@@ -63,6 +63,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
       - name: Prepare static Qt SDK
         uses: ./installer/.github/actions/static-qt-windows
+      - name: Upload static Qt diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qt-windows-build-diagnostics
+          path: |
+            ${{ runner.temp }}/qt-static-build.log
+            C:/qt-build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
       - name: Compile uninstaller, setup and bootstrapper
         shell: pwsh
         working-directory: installer

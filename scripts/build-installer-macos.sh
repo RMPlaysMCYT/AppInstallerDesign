@@ -37,8 +37,15 @@ for target in setup uninstall; do
   [[ -d "$app" && -x "$app/Contents/MacOS/$target" ]]
   # Include source QML and generated local QML module metadata in import scanning.
   "$qt/bin/macdeployqt" "$app" "-qmldir=$root/AppInstallerDesignContent" \
-    "-qmlimport=$build/qml" -verbose=2
-  lipo -verify_arch arm64 "$app/Contents/MacOS/$target"
+    "-qmlimport=$build/qml" -appstore-compliant -verbose=2
+  # These optional database drivers require external vendor libraries and
+  # are not needed by the current installer. Keep SQLite and other plugins.
+  for plugin in libqsqlmimer.dylib libqsqlodbc.dylib libqsqlpsql.dylib; do
+    rm -f -- "$app/Contents/PlugIns/sqldrivers/$plugin"
+  done
+  binary="$app/Contents/MacOS/$target"
+  lipo -archs "$binary"
+  lipo "$binary" -verify_arch arm64
   [[ -d "$app/Contents/Frameworks" ]]
   [[ -f "$app/Contents/PlugIns/platforms/libqcocoa.dylib" ]]
   # Catch absolute build-machine dylib references. Relative dyld paths still need a clean-Mac launch test.
