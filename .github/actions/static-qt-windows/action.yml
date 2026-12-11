@@ -1,25 +1,37 @@
 name: Static Qt SDK for Windows x64
 description: Build or restore static Qt with dynamic MSVC runtime
+
 inputs:
   qt-version:
     description: Qt release tag without the v prefix
     default: '6.8.3'
     required: false
+
 runs:
   using: composite
+
   steps:
     - name: Detect MSVC version
       id: compiler
       shell: pwsh
       run: |
-        if (!$env:VCToolsVersion) { throw 'Run MSVC developer environment setup first' }
+        if (!$env:VCToolsVersion) {
+          throw 'Run MSVC developer environment setup first'
+        }
+
         "version=$($env:VCToolsVersion.Trim())" >> $env:GITHUB_OUTPUT
+
+        cmake --version
+        ninja --version
+        python --version
+
     - name: Restore Qt SDK
       id: cache
       uses: actions/cache@v4
       with:
         path: C:/qt-static
-        key: qt-${{ inputs.qt-version }}-windows2022-x64-msvc-${{ steps.compiler.outputs.version }}-md-quick-v2
+        key: qt-${{ inputs.qt-version }}-windows2022-x64-msvc-${{ steps.compiler.outputs.version }}-md-quick-v3
+
     - name: Build Qt SDK on cache miss
       if: steps.cache.outputs.cache-hit != 'true'
       shell: pwsh
@@ -27,35 +39,110 @@ runs:
         QT_VERSION: ${{ inputs.qt-version }}
       run: |
         $ErrorActionPreference = 'Stop'
-        git clone --depth 1 --branch "v$env:QT_VERSION" https://github.com/qt/qt5.git C:/qt-src
-        if ($LASTEXITCODE -ne 0) { throw 'Qt clone failed' }
-        Push-Location C:/qt-src
-        try {
-          & .\configure.bat -init-submodules -submodules qtbase,qtdeclarative,qtshadertools,qtsvg
-          if ($LASTEXITCODE -ne 0) { throw 'Qt submodule initialization failed' }
-        } finally { Pop-Location }
-        New-Item -ItemType Directory -Force C:/qt-build | Out-Null
-        Push-Location C:/qt-build
-        try {
-          & C:/qt-src/configure.bat -prefix C:/qt-static -release -static -opensource -confirm-license -nomake examples -nomake tests -submodules qtbase,qtdeclarative,qtshadertools,qtsvg -- '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
-          if ($LASTEXITCODE -ne 0) { throw 'Qt configure failed' }
-          $log = Join-Path $env:RUNNER_TEMP 'qt-static-build.log'
-          # Capture the native compiler's actual output, not only the wrapper error.
-          $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build . --parallel 2 --verbose 2>&1 | Tee-Object -FilePath $log
-          $buildExitCode = $LASTEXITCODE
-          if ($buildExitCode -ne 0) {
-            Write-Host "Qt build exit code: $buildExitCode"
-            Write-Host 'Last 100 lines of Qt build log:'
-            Get-Content $log -Tail 100
-            throw "Qt build failed (exit code $buildExitCode). See qt-static-build.log."
+        $PSNativeCommandUseErrorActionPreference = $false
+
+        $src = 'C:/qt-src'
+        $build = 'C:/qt-build'
+        $prefix = 'C:/qt-static'
+
+        $configureLog = Join-Path $env:RUNNER_TEMP 'qt-configure.log'
+        $buildLog = Join-Path $env:RUNNER_TEMP 'qt-static-build.log'
+
+        # Clean dedicated SDK directories.
+        foreach ($dir in @($src, $build, $prefix)) {
+          if (Test-Path $dir) {
+            Remove-Item -LiteralPath $dir -Recurse -Force
           }
-          cmake --install .
-          if ($LASTEXITCODE -ne 0) { throw 'Qt install failed' }
-        } finally { Pop-Location }
-        Remove-Item C:/qt-src,C:/qt-build -Recurse -Force
+        }
+
+        # Clone Qt sources.
+        git clone --depth 1 --branch "v$env:QT_VERSION" `
+          https://github.com/qt/qt5.git $src
+
+        if ($LASTEXITCODE -ne 0) {
+          throw 'Qt clone failed'
+        }
+
+        New-Item -ItemType Directory -Force $build | Out-Null
+
+        Push-Location $build
+
+        try {
+          # Initialize submodules and configure Qt in ONE operation.
+          & "$src/configure.bat" `
+            -init-submodules `
+            -prefix $prefix `
+            -release `
+            -static `
+            -opensource `
+            -confirm-license `
+            -nomake examples `
+            -nomake tests `
+            -submodules qtbase,qtdeclarative,qtshadertools,qtsvg `
+            -- '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL' `
+            2>&1 | Tee-Object -FilePath $configureLog
+
+          $configureExit = $LASTEXITCODE
+
+          if ($configureExit -ne 0) {
+            throw "Qt configuration failed: $configureExit"
+          }
+
+          # Verify that configuration really succeeded.
+          if (!(Test-Path "$build/CMakeCache.txt")) {
+            throw 'CMakeCache.txt was not generated'
+          }
+
+          if (!(Test-Path "$build/build.ninja")) {
+            throw 'Ninja build files were not generated'
+          }
+
+          $staticConfiguration = Select-String `
+            -Path "$build/CMakeCache.txt" `
+            -Pattern '^BUILD_SHARED_LIBS:[^=]+=OFF$'
+
+          if (!$staticConfiguration) {
+            throw 'Qt is not configured as a static build'
+          }
+
+          # Compile Qt.
+          cmake --build $build --parallel 2 2>&1 |
+            Tee-Object -FilePath $buildLog
+
+          $buildExit = $LASTEXITCODE
+
+          if ($buildExit -ne 0) {
+            Get-Content $buildLog -Tail 100
+            throw "Qt compilation failed: $buildExit"
+          }
+
+          # Install the compiled SDK.
+          cmake --install $build --config Release
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Qt SDK installation failed'
+          }
+
+        } finally {
+          Pop-Location
+        }
+
+        if (!(Test-Path "$prefix/lib/cmake/Qt6/Qt6Config.cmake")) {
+          throw 'Qt SDK installation is incomplete'
+        }
+
+        # Clean temporary source and build directories.
+        Remove-Item -LiteralPath $src,$build -Recurse -Force
+
     - name: Verify SDK
       shell: pwsh
       run: |
-        if (!(Test-Path 'C:/qt-static/lib/cmake/Qt6/Qt6Config.cmake')) { throw 'Static Qt SDK missing' }
-        'RM_QT_STATIC=C:/qt-static' >> $env:GITHUB_ENV
+        $qt = 'C:/qt-static'
+
+        if (!(Test-Path "$qt/lib/cmake/Qt6/Qt6Config.cmake")) {
+          throw 'Static Qt SDK missing'
+        }
+
+        Write-Host "Static Qt SDK available at $qt"
+
+        "RM_QT_STATIC=$qt" >> $env:GITHUB_ENV
