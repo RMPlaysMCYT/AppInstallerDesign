@@ -49,17 +49,58 @@ for target in setup uninstall; do
   [[ -d "$app/Contents/Frameworks" ]]
   [[ -f "$app/Contents/PlugIns/platforms/libqcocoa.dylib" ]]
   # Catch absolute build-machine dylib references. Relative dyld paths still need a clean-Mac launch test.
+  # Snapshot the file list before validation.
+  # Prevent find from continuing after temporary-directory cleanup.
+  file_list="$build/${target}-mach-o-files.list"
+
+  find "$app/Contents" -type f -print0 > "$file_list"
+
+  echo "Validating Mach-O dependencies for $target"
+
   while IFS= read -r -d '' binary; do
-    if file -b "$binary" | grep -q 'Mach-O'; then
-      dependencies=$(otool -L "$binary" | tail -n +2 | awk '{print $1}')
-      while IFS= read -r dep; do
-        case "$dep" in
-          ''|@*|/usr/lib/*|/System/Library/*) ;;
-          /*) echo "Non-system absolute dylib reference: $binary -> $dep" >&2; exit 1 ;;
-        esac
-      done <<< "$dependencies"
+
+    if ! file -b "$binary" | grep -q 'Mach-O'; then
+      continue
     fi
-  done < <(find "$app/Contents" -type f -print0)
+
+    # Read actual dynamic-library load commands.
+    # LC_ID_DYLIB is intentionally excluded because it is
+    # the library's own identification name.
+    dependencies=$(
+      otool -arch arm64 -l "$binary" | awk '
+        $1 == "cmd" {
+          is_dependency = ($2 ~ /^LC_(LOAD|LOAD_WEAK|REEXPORT|LOAD_UPWARD|LAZY_LOAD)_DYLIB$/)
+        }
+
+        is_dependency && $1 == "name" {
+          sub(/^[[:space:]]*name[[:space:]]+/, "")
+          sub(/[[:space:]]+\(offset [0-9]+\)$/, "")
+          print
+          is_dependency = 0
+        }
+      '
+    )
+
+    while IFS= read -r dep; do
+      case "$dep" in
+        ''|@rpath/*|@loader_path/*|@executable_path/*)
+          ;;
+
+        /usr/lib/*|/System/Library/*)
+          ;;
+
+        /*)
+          echo "Non-system absolute dependency:" >&2
+          echo "Binary: $binary" >&2
+          echo "Dependency: $dep" >&2
+          exit 1
+          ;;
+      esac
+    done <<< "$dependencies"
+
+  done < "$file_list"
+
+  echo "Mach-O dependency validation passed for $target"
   # Local ad-hoc signature only; not Developer ID or notarization.
   codesign --force --deep --sign - "$app"
   codesign --verify --deep --strict "$app"
